@@ -19,10 +19,19 @@ jobs:
           New-Item -ItemType Junction -Path "$T\jdk21\jdk-21.0.13+9" -Target $env:JAVA_HOME | Out-Null
           New-Item -ItemType Junction -Path "$T\build-tools-35.0.0\android-15" -Target "$env:ANDROID_HOME\build-tools\35.0.0" | Out-Null
           New-Item -ItemType Junction -Path "$T\platforms-android-35\android-35" -Target "$env:ANDROID_HOME\platforms\android-35" | Out-Null
-          function Get-Lib($dir, $group, $name, $ver, $ext, $repo = "https://dl.google.com/dl/android/maven2") {
-            Invoke-WebRequest "$repo/$($group.Replace('.','/'))/$name/$ver/$name-$ver.$ext" -OutFile "$T\$dir\$name-$ver.$ext"
+          $script:missing = @()
+          function Get-Lib($dir, $group, $name, $ver, $ext) {
+            $path = "$($group.Replace('.','/'))/$name/$ver/$name-$ver.$ext"
+            foreach ($repo in "https://dl.google.com/dl/android/maven2","https://repo1.maven.org/maven2") {
+              try {
+                Invoke-WebRequest "$repo/$path" -OutFile "$T\$dir\$name-$ver.$ext" -UseBasicParsing
+                Write-Host "OK $path"
+                return
+              } catch { }
+            }
+            Write-Host "MISSING $path"
+            $script:missing += $path
           }
-          $central = "https://repo1.maven.org/maven2"
           Get-Lib gms com.google.android.gms play-services-wearable 20.0.1 aar
           Get-Lib gms com.google.android.gms play-services-base 18.5.0 aar
           Get-Lib gms com.google.android.gms play-services-basement 18.9.0 aar
@@ -38,10 +47,11 @@ jobs:
           Get-Lib wear androidx.wear.protolayout protolayout-proto 1.0.0 jar
           Get-Lib wear androidx.concurrent concurrent-futures 1.1.0 jar
           Get-Lib wear androidx.annotation annotation-jvm 1.8.0 jar
-          Get-Lib wear com.google.guava listenablefuture 1.0 jar $central
-          Get-Lib wear org.jetbrains.kotlin kotlin-stdlib 2.0.21 jar $central
-          Get-Lib wear org.jetbrains.kotlinx kotlinx-coroutines-core-jvm 1.9.0 jar $central
-          Get-Lib wear org.jetbrains.kotlinx kotlinx-coroutines-android 1.9.0 jar $central
+          Get-Lib wear com.google.guava listenablefuture 1.0 jar
+          Get-Lib wear org.jetbrains.kotlin kotlin-stdlib 2.0.21 jar
+          Get-Lib wear org.jetbrains.kotlinx kotlinx-coroutines-core-jvm 1.9.0 jar
+          Get-Lib wear org.jetbrains.kotlinx kotlinx-coroutines-android 1.9.0 jar
+          if ($script:missing.Count) { throw "MISSING: $($script:missing -join ', ')" }
       - name: Build
         shell: powershell
         env: { PRISM_TOOLCHAIN: 'C:\tc' }
